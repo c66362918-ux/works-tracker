@@ -11,7 +11,7 @@ nav button:hover{background:var(--bg)}nav button[aria-current=page]{background:v
 nav span:last-child{color:var(--mute);font-variant-numeric:tabular-nums;font-weight:400}
 main{overflow-y:auto;padding:20px 24px 48px}h1{font-size:26px;margin:0}h1 small{font-size:15px;font-weight:400;color:var(--mute);margin-left:10px}nav small{display:block;font-size:12px;font-weight:400;color:var(--mute);line-height:1.3}nav button[aria-current=page] small{color:#c9dcf3}.star{color:var(--ac)}tbody tr:hover{background:#112a4d}#sync{font-size:13px;color:var(--mute);margin:0 0 12px}#sync.ok::before,#sync.bad::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ac);margin-right:7px}#sync.bad::before{background:#ff9a5c}.sub{color:var(--mute);margin:2px 0 14px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
-#cp{font:inherit;color:#071527;background:var(--ac);border:0;border-radius:6px;padding:7px 12px;cursor:pointer}.hls{display:flex;flex-wrap:wrap;gap:4px;max-width:200px}.hl{width:96px;padding:3px 7px;font-size:13px}.hl[aria-invalid=true]{border-color:#ff9a5c}
+#cp{font:inherit;color:#071527;background:var(--ac);border:0;border-radius:6px;padding:7px 12px;cursor:pointer}.hls{display:grid;gap:4px}.hr{display:flex;align-items:center;gap:3px;white-space:nowrap;font-size:12px;color:var(--mute)}.hl{width:36px;padding:3px 4px;font-size:13px;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}.hx{border:0;background:none;color:var(--mute);font-size:16px;line-height:1;padding:4px 6px;cursor:pointer}.hx:hover{color:#ff9a5c}.hx[hidden]{display:block;visibility:hidden}
 #q{flex:1 1 220px;min-width:0}#pick{display:none}:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line)}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{position:sticky;top:-20px;background:var(--acs);color:#dbe8f8;font-size:13px;font-weight:600;white-space:nowrap}
@@ -37,8 +37,19 @@ const times=s=>{const o=[];for(const x of s.replace(/：/g,':').split(/[\s,，�
 const hlList=()=>{const o=new Map();D.forEach(a=>a.w.forEach(w=>{const v=hlOf(w);if(v)o.set(w.c,v)}));return o};
 const count=()=>{const a=[...hlList().values()];$('cp').textContent='複製全部女優時間點（'+a.length+' 支 '+a.reduce((n,v)=>n+times(v).length,0)+' 點）'};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-// 一格一個時間點，最後永遠留一個空格；清空某格就是刪除
-function hlBox(w){const box=el('div','hls');const fill=()=>{const v=times(hlOf(w))||[];box.replaceChildren(...[...v,''].map((t,i)=>{const l=el('input','hl');l.value=t;l.placeholder=i?'＋ 再加一個':'56:36';l.setAttribute('aria-label',w.c+' highlight 時間點 '+(i+1));l.onchange=()=>{const all=[...box.children],bad=all.filter(x=>{const b=!times(x.value);x.setAttribute('aria-invalid',b);x.title=b?'格式：56:36 或 1:18:21':'';return b});if(bad.length)return;const focus=all.indexOf(document.activeElement);hl[w.c]=[...new Set(all.flatMap(x=>times(x.value)))].join(', ');saveHl();count();fill();if(focus>=0)box.children[Math.min(focus,box.children.length-1)].focus()};l.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();l.onchange();if(l.getAttribute('aria-invalid')!=='true')box.lastChild.focus()}};return l}))};fill();return box}
+// 每列一個時間點（時、分、秒），最後永遠留一列 0；整列歸 0 等於沒填
+function hlBox(w){const box=el('div','hls'),U=['時','分','秒'];
+const secs=r=>r.f.reduce((t,x)=>t*60+(+x.value||0),0),show=(r,t)=>[Math.floor(t/3600),Math.floor(t%3600/60),t%60].forEach((v,i)=>r.f[i].value=v);
+const sync=()=>{const rs=[...box.children];hl[w.c]=[...new Set(rs.map(secs).filter(Boolean))].map(t=>times(Math.floor(t/60)+':'+String(t%60).padStart(2,'0'))[0]).join(', ');rs.forEach(r=>r.x.hidden=!secs(r));if(!rs.length||secs(rs[rs.length-1]))add(0);saveHl();count()};
+const add=t=>{const r=el('div','hr');r.f=U.map((u,i)=>{const l=el('input','hl');l.inputMode='numeric';l.maxLength=i?3:2;l.autocomplete='off';l.onfocus=()=>l.select();
+l.oninput=()=>{l.value=l.value.replace(/\D/g,'');sync();if(i<2&&l.value.length>=(i?2:1))r.f[i+1].focus()};
+l.onchange=()=>{show(r,secs(r));sync()};
+l.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();l.onchange();(r.nextSibling||r).f[0].focus()}};
+l.onpaste=e=>{const v=times(e.clipboardData.getData('text'));if(!v||!v.length)return;e.preventDefault();const s=v.map(x=>x.split(':').reduce((t,n)=>t*60+ +n,0));show(r,s[0]);if(s.length>1&&!secs(box.lastChild))box.lastChild.remove();s.slice(1).forEach(add);sync()};
+r.append(l,el('span','',u));return l});
+r.x=el('button','hx','×');r.x.type='button';r.x.title='刪除';r.x.onclick=()=>{r.remove();sync()};r.append(r.x);show(r,t);r.x.hidden=!t;box.append(r);
+[...box.children].forEach((q,n)=>{q.f.forEach((x,j)=>x.setAttribute('aria-label',w.c+' 時間點 '+(n+1)+' '+U[j]));q.x.setAttribute('aria-label',w.c+' 刪除時間點 '+(n+1))})};
+(times(hlOf(w))||[]).forEach(x=>add(x.split(':').reduce((t,n)=>t*60+ +n,0)));add(0);return box}
 const stOf=w=>mem[w.c]||w.s||ST[0];let cur=0;
 function menu(){$('nav').replaceChildren();$('pick').replaceChildren();D.forEach((a,i)=>{const b=el('button');const nm=el('span','',a.n);nm.append(el('small','',a.y));b.append(nm,el('span','',a.w.length));b.onclick=()=>go(i);$('nav').append(b);const o=el('option','',a.n+' '+a.y+'（'+a.w.length+'）');o.value=i;$('pick').append(o)})}
 menu();
